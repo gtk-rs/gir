@@ -26,8 +26,6 @@ pub struct FieldInfo {
     pub name: String,
     /// Rust type name
     pub typ: String,
-    /// Does access to this field require unsafe block?
-    unsafe_access: bool,
     /// Include this field in Debug impl?
     pub debug: bool,
 }
@@ -41,18 +39,6 @@ impl Fields {
             traits.push("Clone");
         }
         traits
-    }
-}
-
-impl FieldInfo {
-    /// Generates a string that accesses the field in the context of &self
-    /// receiver.
-    pub fn access_str(&self) -> String {
-        let mut s = format!("&self.{}", self.name);
-        if self.unsafe_access {
-            s = format!("unsafe {{ {s} }}");
-        }
-        s
     }
 }
 
@@ -98,11 +84,15 @@ pub fn from_union(env: &Env, union: &Union) -> Fields {
     }
 }
 
-fn analyze_fields(
-    env: &Env,
-    unsafe_access: bool,
-    fields: &[Field],
-) -> (Vec<FieldInfo>, Option<String>) {
+fn field_is_debug(library: &Library, field: &Field, is_union: bool) -> bool {
+    // Skip union fields from Debug impl because reading an inactive union
+    // variant is undefined behavior. Also skip private and volatile fields
+    // (volatile fields are usually synchronization primitives, so we don't
+    // want to introduce additional reads).
+    !is_union && !field.private && !field.is_volatile() && field.implements_debug(library)
+}
+
+fn analyze_fields(env: &Env, is_union: bool, fields: &[Field]) -> (Vec<FieldInfo>, Option<String>) {
     let mut truncated = None;
     let mut infos = Vec::with_capacity(fields.len());
 
@@ -122,16 +112,12 @@ fn analyze_fields(
             }
             Ok(typ) => typ,
         };
-        // Skip private fields from Debug impl. Ignore volatile as well,
-        // they are usually used as synchronization primites,
-        // so we wouldn't want to introduce additional reads.
-        let debug = !field.private && !field.is_volatile() && field.implements_debug(&env.library);
+        let debug = field_is_debug(&env.library, field, is_union);
 
         infos.push(FieldInfo {
             name: field.name.clone(),
             typ: typ.into_string(),
             debug,
-            unsafe_access,
         });
     }
 
@@ -169,5 +155,28 @@ fn get_gobject_cfg_condition(env: &Env, name: &str) -> Option<String> {
         obj.cfg_condition.clone()
     } else {
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn union_fields_excluded_from_debug() {
+        let lib = Library::new("Test");
+        let int_tid = lib.find_type(INTERNAL_NAMESPACE, "gint").unwrap();
+        let field = Field {
+            name: "v_int".into(),
+            typ: int_tid,
+            c_type: Some("gint".into()),
+            private: false,
+            bits: None,
+            array_length: None,
+            doc: None,
+        };
+
+        assert!(field_is_debug(&lib, &field, false));
+        assert!(!field_is_debug(&lib, &field, true));
     }
 }

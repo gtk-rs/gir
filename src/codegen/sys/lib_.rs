@@ -579,9 +579,8 @@ fn generate_from_fields(
         // available.
         writeln!(
             w,
-            "\t\t .field(\"{field_name}\", {field_get})",
+            "\t\t .field(\"{field_name}\", &self.{field_name})",
             field_name = field.name,
-            field_get = field.access_str()
         )?;
     }
     writeln!(w, "\t\t .finish()")?;
