@@ -168,9 +168,7 @@ fn ffi_inner(env: &Env, tid: library::TypeId, mut inner: String) -> Result {
         }
         Type::CArray(inner_tid) => ffi_inner(env, inner_tid, inner),
         Type::FixedArray(inner_tid, size, ref inner_c_type) => {
-            let inner_c_type = inner_c_type
-                .as_ref()
-                .map_or_else(|| inner.as_str(), String::as_str);
+            let inner_c_type = inner_c_type.as_ref().map_or(inner.as_str(), String::as_str);
             ffi_type(env, inner_tid, inner_c_type)
                 .map_any(|rust_type| rust_type.alter_type(|typ_| format!("[{typ_}; {size}]")))
         }
