@@ -472,7 +472,9 @@ fn detect_length<'a>(
         return None;
     }
 
-    parameters.get(pos - 1).filter(|&p| has_length(env, p.typ()))
+    parameters
+        .get(pos - 1)
+        .filter(|&p| has_length(env, p.typ()))
 }
 
 fn is_length(par: &library::Parameter) -> bool {
